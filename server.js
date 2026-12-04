@@ -7,125 +7,82 @@ const app = express();
 app.use(express.json());
 app.use(cors());
 
-// Mengambil string koneksi dari file .env
-const MONGODB_URI = "mongodb+srv://appgitub_db_user:appgitub_db_user@cluster0.aixh1t6.mongodb.net/kuwallet?retryWrites=true&w=majority";
+// Koneksi ke MongoDB Atlas
+const MONGODB_URI = process.env.MONGODB_URI;
 
-mongoose.connect(MONGODB_URI)
-.then(() => {
-    console.log("Berhasil terhubung ke MongoDB Atlas");
-}).catch(err => {
-    console.error("Koneksi MongoDB gagal:", err);
-});
+mongoose.connect(MONGODB_URI, {
+    useNewUrlParser: true,
+    useUnifiedTopology: true
+})
+.then(() => console.log("Berhasil terhubung ke MongoDB Atlas"))
+.catch(err => console.error("Koneksi MongoDB gagal:", err));
 
-// Skema Pengguna (User)
+// Skema User untuk MongoDB
 const userSchema = new mongoose.Schema({
-    userId: { type: String, required: true, unique: true },
-    whatsapp: String,
+    userId: { type: String, unique: true },
+    fullName: String,
+    email: { type: String, required: true, unique: true },
+    password: { type: String, required: true },
     coin: { type: Number, default: 0 },
     pin: String,
-    transactionPin: String
+    role: { type: String, default: "user" }
 }, { timestamps: true });
+
 const User = mongoose.model('User', userSchema);
 
-// Skema Voucher
-const voucherSchema = new mongoose.Schema({
-    code: { type: String, required: true, unique: true },
-    discountAmount: { type: Number, required: true },
-    active: { type: Boolean, default: true },
-    maxQuota: { type: Number, default: 100 },
-    usedCount: { type: Number, default: 0 },
-    targetProductCode: String
-}, { timestamps: true });
-const Voucher = mongoose.model('Voucher', voucherSchema);
-
-// Skema Transaksi
-const transactionSchema = new mongoose.Schema({
-    userId: { type: String, required: true },
-    trxId: { type: String, required: true, unique: true },
-    produk: String,
-    tujuan: String,
-    harga: Number,
-    status: { type: String, default: "selesai" },
-    detail: String,
-    voucherCode: String
-}, { timestamps: true });
-const Transaction = mongoose.model('Transaction', transactionSchema);
-
-// --- ENDPOINTS API ---
-
-// 1. Ambil data profil / saldo user
-app.get('/api/user/:userId', async (req, res) => {
+// Endpoint Pendaftaran Akun Baru
+app.post('/api/register', async (req, res) => {
     try {
-        const user = await User.findOne({ userId: req.params.userId });
-        if (!user) {
-            return res.status(404).json({ success: false, error: "Pengguna tidak ditemukan" });
-        }
-        res.json({ success: true, data: user });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-});
+        const { fullName, email, password, pin } = req.body;
 
-// 2. Cek Voucher
-app.get('/api/vouchers/:code', async (req, res) => {
-    try {
-        const code = req.params.code.toUpperCase();
-        const voucher = await Voucher.findOne({ code: code });
-        if (!voucher) {
-            return res.status(404).json({ success: false, error: "Voucher tidak ditemukan" });
-        }
-        res.json({ success: true, data: voucher });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
-});
-
-// 3. Proses Transaksi & Potong Saldo
-app.post('/api/transaksi', async (req, res) => {
-    try {
-        const { userId, trxId, produk, tujuan, harga, pin, voucherCode } = req.body;
-
-        const user = await User.findOne({ userId: userId });
-        if (!user) {
-            return res.status(404).json({ success: false, error: "Pengguna tidak ditemukan" });
+        const existingUser = await User.findOne({ email });
+        if (existingUser) {
+            return res.status(400).json({ success: false, error: "Email sudah terdaftar." });
         }
 
-        const expectedPin = String(user.pin || user.transactionPin || "").trim();
-        if (expectedPin && String(pin) !== expectedPin) {
-            return res.status(400).json({ success: false, error: "PIN transaksi salah." });
-        }
-
-        if (user.coin < harga) {
-            return res.status(400).json({ success: false, error: "Saldo tidak mencukupi." });
-        }
-
-        // Kurangi saldo
-        user.coin -= harga;
-        await user.save();
-
-        // Catat transaksi
-        const newTrx = new Transaction({
-            userId,
-            trxId,
-            produk,
-            tujuan,
-            harga,
-            status: "selesai",
-            detail: "Berhasil diproses",
-            voucherCode
+        const newUser = new User({
+            userId: "USR-" + Date.now(),
+            fullName,
+            email,
+            password,
+            pin,
+            coin: 0,
+            role: "user"
         });
-        await newTrx.save();
 
-        if (voucherCode) {
-            await Voucher.findOneAndUpdate({ code: voucherCode }, { $inc: { usedCount: 1 } });
-        }
-
-        res.json({ success: true, newBalance: user.coin, message: "Transaksi berhasil." });
+        await newUser.save();
+        res.json({ success: true, message: "Registrasi berhasil." });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
 });
 
+// Endpoint Login Pengguna
+app.post('/api/login', async (req, res) => {
+    try {
+        const { email, password } = req.body;
+
+        const user = await User.findOne({ email, password });
+        if (!user) {
+            return res.status(401).json({ success: false, error: "Email atau password salah." });
+        }
+
+        res.json({
+            success: true,
+            data: {
+                userId: user.userId,
+                fullName: user.fullName,
+                email: user.email,
+                coin: user.coin,
+                role: user.role
+            }
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// Jalankan Server
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log(`Server berjalan di port ${PORT}`);
