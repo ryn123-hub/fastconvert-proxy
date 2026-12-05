@@ -1,49 +1,48 @@
-const express = require('express');
+const http = require('http');
 const fetch = require('node-fetch');
-const cors = require('cors');
 
-const app = express();
+const server = http.createServer(async (req, res) => {
+    // Mengambil parameter URL dari request frontend
+    const urlObj = new URL(req.url, `http://${req.headers.host}`);
+    const params = urlObj.searchParams;
+    
+    const product = params.get('product');
+    const dest = params.get('dest');
+    const refID = params.get('refID');
+    const memberID = params.get('memberID');
+    const pin = params.get('pin');
+    const password = params.get('password');
 
-// Konfigurasi CORS
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'OPTIONS'],
-  allowedHeaders: ['Authorization', 'Content-Type', 'Accept'],
-}));
+    // Jika link proxy diakses langsung lewat browser tanpa parameter
+    if (!product) {
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Fast Convert Proxy Server is Active and Running!");
+        return;
+    }
 
-app.use(express.json());
+    const clientIp = req.headers['x-forwarded-for'] || '13.213.166.188';
+    const targetUrl = `https://h2h.okeconnect.com/trx?product=${product}&dest=${dest}&refID=${refID}&memberID=${memberID}&pin=${pin}&password=${password}`;
 
-// Cek kesehatan server
-app.get('/', (req, res) => {
-    res.send("Fast Convert Nokos Proxy Server is Active and Running!");
-});
-
-// Penanganan rute API ZakzzNokos
-app.all('/:server(s1|s2|s3|s4|s5|s6)/:endpoint(*)', async (req, res) => {
     try {
-        const { server, endpoint } = req.params;
-        const query = req.url.includes('?') ? req.url.substring(req.url.indexOf('?')) : '';
-        const targetUrl = `https://zakzznokos.com/api/${server}/${endpoint}${query}`;
-
-        const apiResponse = await fetch(targetUrl, {
-            method: req.method,
+        const response = await fetch(targetUrl, {
             headers: {
-                "Authorization": req.headers['authorization'] || '',
-                "Accept": "application/json",
-                "Content-Type": "application/json"
-            },
-            ...(['POST', 'PUT'].includes(req.method) ? { body: JSON.stringify(req.body) } : {})
+                'X-Forwarded-For': clientIp
+            }
         });
+        const data = await response.text();
 
-        const data = await apiResponse.json().catch(() => ({}));
-        res.status(apiResponse.status).json(data);
-    } catch (err) {
-        res.status(500).json({ success: false, message: "Gagal menghubungkan ke server Zakzz: " + err.message });
+        res.writeHead(200, {
+            "Access-Control-Allow-Origin": "*",
+            "Content-Type": "text/plain; charset=utf-8"
+        });
+        res.end(data);
+    } catch (error) {
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Gagal menghubungkan ke server pusat: " + error.message);
     }
 });
 
-const PORT = process.env.PORT || 10000;
-app.listen(PORT, () => {
-    console.log(`Nokos Proxy server running on port ${PORT}`);
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+    console.log(`Proxy server running on port ${PORT}`);
 });
-
