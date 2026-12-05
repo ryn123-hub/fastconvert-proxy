@@ -6,37 +6,36 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const TARGET_BASE = "https://zakzznokos.com/api";
+app.get('/', (req, res) => {
+    res.send('Fast Convert Proxy Server is Active and Running!');
+});
 
-app.all('/:server/:endpoint(*)', async (req, res) => {
+// Rute khusus untuk API ZakzzNokos (/s1/countries, /s2/services, dll.)
+app.all('/:server(s1|s2|s3|s4|s5|s6)/:endpoint(*)', async (req, res) => {
     try {
         const { server, endpoint } = req.params;
-        const targetUrl = `${TARGET_BASE}/${server}/${endpoint}`;
-        
-        // Ambil query parameters jika ada
-        const queryString = req.url.includes('?') ? req.url.substring(req.url.indexOf('?')) : '';
-        const finalUrl = targetUrl + queryString;
+        const query = req.url.includes('?') ? req.url.substring(req.url.indexOf('?')) : '';
+        const targetUrl = `https://zakzznokos.com/api/${server}/${endpoint}${query}`;
 
-        const authHeader = req.headers['authorization'] || '';
-
-        const fetchOptions = {
+        const response = await fetch(targetUrl, {
             method: req.method,
             headers: {
-                "Authorization": authHeader,
+                "Authorization": req.headers['authorization'] || '',
                 "Accept": "application/json",
                 "Content-Type": "application/json"
             },
             ...(['POST', 'PUT'].includes(req.method) ? { body: JSON.stringify(req.body) } : {})
-        };
+        });
 
-        const apiResponse = await fetch(finalUrl, fetchOptions);
-        const data = await apiResponse.json().catch(() => ({}));
-        
-        res.status(apiResponse.status).json(data);
-    } catch (error) {
-        res.status(500).json({ error: error.message });
+        const data = await response.json().catch(() => ({}));
+        res.status(response.status).json(data);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
     }
 });
 
+// (Letakkan rute proxy lama Anda untuk OK Connect di bawah baris ini jika masih digunakan)
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`Proxy berjalan di port ${PORT}`));
+
