@@ -1,13 +1,18 @@
 {
-  "name": "zakzz-proxy",
+  "name": "fastconvert-proxy",
   "version": "1.0.0",
-  "main": "index.js",
+  "description": "Proxy server for Fast Convert",
+  "main": "server-nokos.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node server-nokos.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.19.2",
     "node-fetch": "^2.7.0"
+  },
+  "engines": {
+    "node": ">=18.x"
   }
 }
+
