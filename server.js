@@ -6,17 +6,18 @@ const server = http.createServer(async (req, res) => {
     const pathname = urlObj.pathname;
     const params = urlObj.searchParams;
 
-    // 1. Tangani request untuk Zakzz Nokos (berdasarkan path /s1/, /s2/, dst.)
+    // 1. Tangani request untuk Zakzz Nokos (menyertakan /api/)
     const serverMatch = pathname.match(/^\/(s[1-6])\/(.+)$/);
     if (serverMatch) {
         const serverCode = serverMatch[1]; // s1, s2, s3, dll.
-        const endpoint = serverMatch[2];   // countries, services, orders/create, dll.
+        const endpoint = serverMatch[2];   // countries, services, orders, dll.
+        
+        // PENTING: Menambahkan /api/ sesuai dokumentasi zakzznokos.com
         const targetUrl = `https://zakzznokos.com/api/${serverCode}/${endpoint}${urlObj.search}`;
 
         const authHeader = req.headers['authorization'] || '';
         const clientIp = req.headers['x-forwarded-for'] || '13.213.166.188';
 
-        // Ambil body data jika method POST atau PUT
         let bodyData = null;
         if (['POST', 'PUT'].includes(req.method)) {
             const chunks = [];
@@ -56,7 +57,7 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
-    // 2. Logika lama untuk OKE Connect (berdasarkan parameter ?product=)
+    // 2. Logika lama untuk OKE Connect (jika masih digunakan)
     const product = params.get('product');
     if (!product) {
         res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
@@ -75,9 +76,7 @@ const server = http.createServer(async (req, res) => {
 
     try {
         const response = await fetch(targetUrl, {
-            headers: {
-                'X-Forwarded-For': clientIp
-            }
+            headers: { 'X-Forwarded-For': clientIp }
         });
         const data = await response.text();
 
