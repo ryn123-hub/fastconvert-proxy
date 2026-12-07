@@ -2,9 +2,9 @@
   "name": "fastconvert-proxy",
   "version": "1.0.0",
   "description": "Proxy server for Fast Convert",
-  "main": "server-nokos.js",
+  "main": "server-premium.js",
   "scripts": {
-    "start": "node server-nokos.js"
+    "start": "node server-premium.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -15,4 +15,3 @@
     "node": ">=18.x"
   }
 }
-
