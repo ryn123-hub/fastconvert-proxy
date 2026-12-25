@@ -23,9 +23,59 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
+    // Proxy gambar agar thumbnail dari zakzznokos.com dapat dimuat lewat Render
+    if (pathname === "/proxy-image") {
+        const imgUrlParam = urlObj.searchParams.get("url") || "";
+        let parsedImgUrl = null;
+        try {
+            parsedImgUrl = new URL(imgUrlParam);
+        } catch (_) {
+            res.writeHead(400, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({ success: false, message: "Parameter url gambar tidak valid." }));
+            return;
+        }
+
+        if (!["http:", "https:"].includes(parsedImgUrl.protocol) || parsedImgUrl.hostname !== "zakzznokos.com") {
+            res.writeHead(403, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({ success: false, message: "Host gambar tidak diizinkan." }));
+            return;
+        }
+
+        try {
+            const imgRes = await fetch(parsedImgUrl.toString(), {
+                method: "GET",
+                headers: {
+                    ...(req.headers["authorization"] ? { "Authorization": req.headers["authorization"] } : {}),
+                    "Accept": "image/*,*/*;q=0.8",
+                    "User-Agent": "FastConvert-Proxy/1.0"
+                }
+            });
+
+            if (!imgRes.ok) {
+                res.writeHead(imgRes.status, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
+                res.end(JSON.stringify({ success: false, message: "Gagal mengambil gambar dari upstream." }));
+                return;
+            }
+
+            const contentType = imgRes.headers.get("content-type") || "image/png";
+            const imgBuffer = Buffer.from(await imgRes.arrayBuffer());
+
+            res.writeHead(200, {
+                ...corsHeaders,
+                "Content-Type": contentType,
+                "Cache-Control": "public, max-age=3600"
+            });
+            res.end(imgBuffer);
+        } catch (imgErr) {
+            res.writeHead(502, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({ success: false, message: "Gagal memuat gambar lewat proxy." }));
+        }
+        return;
+    }
+
     let targetUrl = "";
 
-    // Rute App Premium (/api/app/..., /app/..., /app-premium/..., /digital/...)
+    // Rute App Premium (/api/app/..., /app/..., /digital/...)
     if (
         pathname.startsWith("/api/app") ||
         pathname.startsWith("/app") ||
