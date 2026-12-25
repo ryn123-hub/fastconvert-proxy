@@ -22,28 +22,74 @@ const server = http.createServer(async (req, res) => {
     // 3. Cek kesehatan server jika diakses langsung lewat browser
     if (pathname === "/" || pathname === "") {
         res.writeHead(200, { ...corsHeaders, "Content-Type": "text/plain; charset=utf-8" });
-        res.end("Fast Convert Proxy Server is Active and Running!");
+        res.end("Fast Convert Proxy Server (App Premium & Nokos) is Active and Running!");
         return;
     }
 
-    let targetUrl = "";
-
-    // 4. Cek apakah ini rute App Premium (/api/app/... atau /app/...)
-    if (pathname.startsWith("/api/app") || pathname.startsWith("/app")) {
-        const cleanPath = pathname.startsWith("/api") ? pathname : `/api${pathname}`;
-        targetUrl = `https://zakzznokos.com${cleanPath}${urlObj.search}`;
-    } else {
-        // Tangkap pola rute /s1/... sampai /s6/...
-        const serverMatch = pathname.match(/^\/(s[1-6])\/(.+)$/);
-        if (!serverMatch) {
-            res.writeHead(404, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
-            res.end(JSON.stringify({ success: false, message: "Endpoint tidak valid. Gunakan format /s1/countries atau /api/app" }));
+    // 3b. Proxy gambar agar thumbnail dari zakzznokos.com dapat dimuat lewat Render
+    if (pathname === "/proxy-image") {
+        const imgUrlParam = urlObj.searchParams.get("url") || "";
+        let parsedImgUrl = null;
+        try {
+            parsedImgUrl = new URL(imgUrlParam);
+        } catch (_) {
+            res.writeHead(400, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({ success: false, message: "Parameter url gambar tidak valid." }));
             return;
         }
-        const serverCode = serverMatch[1]; // s1, s2, dst.
-        const endpoint = serverMatch[2];   // countries, services, products, dll.
-        targetUrl = `https://zakzznokos.com/api/${serverCode}/${endpoint}${urlObj.search}`;
+
+        if (!["http:", "https:"].includes(parsedImgUrl.protocol) || parsedImgUrl.hostname !== "zakzznokos.com") {
+            res.writeHead(403, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({ success: false, message: "Host gambar tidak diizinkan." }));
+            return;
+        }
+
+        try {
+            const imgRes = await fetch(parsedImgUrl.toString(), {
+                method: "GET",
+                headers: {
+                    ...(req.headers["authorization"] ? { "Authorization": req.headers["authorization"] } : {}),
+                    "Accept": "image/*,*/*;q=0.8",
+                    "User-Agent": "FastConvert-Proxy/1.0"
+                }
+            });
+
+            if (!imgRes.ok) {
+                res.writeHead(imgRes.status, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
+                res.end(JSON.stringify({ success: false, message: "Gagal mengambil gambar dari upstream." }));
+                return;
+            }
+
+            const contentType = imgRes.headers.get("content-type") || "image/png";
+            const imgBuffer = Buffer.from(await imgRes.arrayBuffer());
+
+            res.writeHead(200, {
+                ...corsHeaders,
+                "Content-Type": contentType,
+                "Cache-Control": "public, max-age=3600"
+            });
+            res.end(imgBuffer);
+        } catch (imgErr) {
+            console.error("Proxy Image Error:", imgErr);
+            res.writeHead(502, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({ success: false, message: "Gagal memuat gambar lewat proxy." }));
+        }
+        return;
     }
+
+    // 4. Tangkap pola rute /s1/... sampai /s6/... DAN /api/app/... (atau /app/... / /digital/...)
+    const serverMatch = pathname.match(/^\/(s[1-6])\/(.+)$/);
+    const appApiMatch = pathname.match(/^(?:\/api)?\/(app|digital)\/(.+)$/);
+
+    if (!serverMatch && !appApiMatch) {
+        res.writeHead(404, { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ success: false, message: "Endpoint tidak valid. Gunakan format /s1/countries atau /api/app/products" }));
+        return;
+    }
+
+    const targetUrl = serverMatch
+        ? `https://zakzznokos.com/api/${serverMatch[1]}/${serverMatch[2]}${urlObj.search}`
+        : `https://zakzznokos.com/api/${appApiMatch[1]}/${appApiMatch[2]}${urlObj.search}`;
 
     // Ambil body JSON jika metode POST atau PUT
     let bodyData = null;
@@ -91,5 +137,5 @@ const server = http.createServer(async (req, res) => {
 
 const PORT = process.env.PORT || 10000;
 server.listen(PORT, () => {
-    console.log(`Fast Convert Proxy server running on port ${PORT}`);
+    console.log(`Nokos Proxy server running on port ${PORT}`);
 });
